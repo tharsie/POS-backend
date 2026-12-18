@@ -15,6 +15,7 @@ import {
   CreateSuperAdminDto,
   PlatformListQueryDto,
   UpdateCountryConfigDto,
+  UpdatePlatformBusinessDto,
   UpdatePlatformUserDto,
   UpdateSubscriptionPlanDto,
 } from './dto/platform-admin.dto';
@@ -124,6 +125,111 @@ export class PlatformAdminService {
     return business;
   }
 
+  async updateBusiness(actorUserId: string, businessId: string, dto: UpdatePlatformBusinessDto) {
+    const previous = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      include: {
+        subscriptions: { orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+    });
+    if (!previous) {
+      throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Business not found' });
+    }
+
+    if (dto.subscriptionPlanId) {
+      const plan = await this.prisma.subscriptionPlan.findUnique({
+        where: { id: dto.subscriptionPlanId },
+      });
+      if (!plan) {
+        throw new NotFoundException({
+          code: 'SUBSCRIPTION_PLAN_NOT_FOUND',
+          message: 'Subscription plan not found',
+        });
+      }
+    }
+
+    const latestSub = previous.subscriptions[0];
+    const hasSubUpdates =
+      dto.subscriptionPlanId !== undefined ||
+      dto.subscriptionStatus !== undefined ||
+      dto.currentPeriodEndsAt !== undefined;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.business.update({
+        where: { id: businessId },
+        data: {
+          ...(dto.name !== undefined && { name: dto.name.trim() }),
+          ...(dto.legalName !== undefined && { legalName: dto.legalName.trim() || null }),
+          ...(dto.registrationNumber !== undefined && {
+            registrationNumber: dto.registrationNumber.trim() || null,
+          }),
+          ...(dto.businessType !== undefined && { businessType: dto.businessType }),
+          ...(dto.countryCode !== undefined && { countryCode: dto.countryCode.toUpperCase() }),
+          ...(dto.currencyCode !== undefined && { currencyCode: dto.currencyCode.toUpperCase() }),
+          ...(dto.timezone !== undefined && { timezone: dto.timezone.trim() }),
+          ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+          ...(dto.subscriptionPlanId !== undefined && {
+            subscriptionPlanId: dto.subscriptionPlanId,
+          }),
+        },
+      });
+
+      if (hasSubUpdates) {
+        const nextEndDate = dto.currentPeriodEndsAt ? new Date(dto.currentPeriodEndsAt) : undefined;
+        if (latestSub) {
+          const nextStatus = dto.subscriptionStatus ?? latestSub.status;
+          await tx.businessSubscription.update({
+            where: { id: latestSub.id },
+            data: {
+              ...(dto.subscriptionPlanId !== undefined && {
+                subscriptionPlanId: dto.subscriptionPlanId,
+              }),
+              ...(dto.subscriptionStatus !== undefined && {
+                status: dto.subscriptionStatus,
+                cancelledAt: dto.subscriptionStatus === 'CANCELLED' ? new Date() : null,
+              }),
+              ...(nextEndDate !== undefined && { currentPeriodEndsAt: nextEndDate }),
+              ...(nextStatus === 'ACTIVE' && !latestSub.trialEndsAt ? {} : {}),
+            },
+          });
+        } else if (dto.subscriptionPlanId) {
+          const now = new Date();
+          const defaultEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+          await tx.businessSubscription.create({
+            data: {
+              businessId,
+              subscriptionPlanId: dto.subscriptionPlanId,
+              status: dto.subscriptionStatus ?? 'ACTIVE',
+              startsAt: now,
+              currentPeriodStartsAt: now,
+              currentPeriodEndsAt: nextEndDate ?? defaultEnd,
+            },
+          });
+        }
+      }
+    });
+
+    await this.auditLogs.create({
+      businessId,
+      userId: actorUserId,
+      action: 'platform.business_updated',
+      entityType: 'Business',
+      entityId: businessId,
+      previousValues: {
+        name: previous.name,
+        businessType: previous.businessType,
+        countryCode: previous.countryCode,
+        currencyCode: previous.currencyCode,
+        isActive: previous.isActive,
+        subscriptionPlanId: previous.subscriptionPlanId,
+        subscriptionStatus: latestSub?.status,
+      },
+      newValues: dto,
+    });
+
+    return this.getBusiness(businessId);
+  }
+
   async setBusinessActive(actorUserId: string, businessId: string, isActive: boolean) {
     const previous = await this.prisma.business.findUnique({ where: { id: businessId } });
     if (!previous)
@@ -189,14 +295,49 @@ export class PlatformAdminService {
     const previous = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!previous)
       throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found' });
-    const user = await this.prisma.user.update({ where: { id: userId }, data: dto });
+
+    const normalizedEmail = dto.email !== undefined ? this.users.normalizeEmail(dto.email) : undefined;
+    if (normalizedEmail && normalizedEmail !== previous.email) {
+      const existing = await this.prisma.user.findUnique({ where: { email: normalizedEmail } });
+      if (existing && existing.id !== userId) {
+        throw new BadRequestException({
+          code: 'AUTH_EMAIL_REGISTERED',
+          message: 'Email is already registered to another user',
+        });
+      }
+    }
+
+    const updateData: Prisma.UserUpdateInput = {};
+    if (dto.fullName !== undefined) updateData.fullName = dto.fullName.trim();
+    if (normalizedEmail !== undefined) updateData.email = normalizedEmail;
+    if (dto.phone !== undefined) updateData.phone = dto.phone.trim() || null;
+    if (dto.platformRole !== undefined) updateData.platformRole = dto.platformRole;
+    if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
+    if (dto.password && dto.password.trim().length > 0) {
+      updateData.passwordHash = await argon2.hash(dto.password);
+    }
+
+    const user = await this.prisma.user.update({ where: { id: userId }, data: updateData });
     await this.auditLogs.create({
       userId: actorUserId,
       action: 'platform.user_updated',
       entityType: 'User',
       entityId: userId,
-      previousValues: { platformRole: previous.platformRole, isActive: previous.isActive },
-      newValues: dto,
+      previousValues: {
+        fullName: previous.fullName,
+        email: previous.email,
+        phone: previous.phone,
+        platformRole: previous.platformRole,
+        isActive: previous.isActive,
+      },
+      newValues: {
+        ...(dto.fullName !== undefined && { fullName: updateData.fullName }),
+        ...(normalizedEmail !== undefined && { email: normalizedEmail }),
+        ...(dto.phone !== undefined && { phone: updateData.phone }),
+        ...(dto.platformRole !== undefined && { platformRole: dto.platformRole }),
+        ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+        ...(dto.password && dto.password.trim().length > 0 ? { passwordReset: true } : {}),
+      },
     });
     return this.users.toSafeUser(user);
   }

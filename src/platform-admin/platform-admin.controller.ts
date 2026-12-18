@@ -8,6 +8,7 @@ import {
   IdDto,
   PlatformListQueryDto,
   UpdateCountryConfigDto,
+  UpdatePlatformBusinessDto,
   UpdatePlatformUserDto,
   UpdateSubscriptionPlanDto,
 } from './dto/platform-admin.dto';
@@ -41,6 +42,18 @@ export class PlatformAdminController {
   @Get('businesses/:id')
   getBusiness(@Param() params: IdDto) {
     return this.platform.getBusiness(params.id);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PlatformRolesGuard)
+  @RequirePlatformRoles(PlatformRole.SUPER_ADMIN)
+  @Patch('businesses/:id')
+  updateBusiness(
+    @CurrentUser() user: AccessTokenPayload,
+    @Param() params: IdDto,
+    @Body() dto: UpdatePlatformBusinessDto,
+  ) {
+    return this.platform.updateBusiness(user.sub, params.id, dto);
   }
 
   @ApiBearerAuth()

@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { PlatformRole } from '@prisma/client';
+import { BusinessType, PlatformRole, SubscriptionStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsDateString,
   IsDecimal,
   IsEmail,
   IsEnum,
@@ -13,6 +14,7 @@ import {
   Matches,
   MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 
 export class PlatformListQueryDto {
@@ -37,6 +39,30 @@ export class PlatformListQueryDto {
 }
 
 export class UpdatePlatformUserDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  fullName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsEmail()
+  email?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  phone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(6)
+  @MaxLength(128)
+  password?: string;
+
   @ApiPropertyOptional({ enum: PlatformRole })
   @IsOptional()
   @IsEnum(PlatformRole)
@@ -46,6 +72,67 @@ export class UpdatePlatformUserDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+}
+
+export class UpdatePlatformBusinessDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(180)
+  legalName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  registrationNumber?: string;
+
+  @ApiPropertyOptional({ enum: BusinessType })
+  @IsOptional()
+  @IsEnum(BusinessType)
+  businessType?: BusinessType;
+
+  @ApiPropertyOptional({ example: 'LK' })
+  @IsOptional()
+  @Matches(/^[A-Z]{2}$/)
+  countryCode?: string;
+
+  @ApiPropertyOptional({ example: 'LKR' })
+  @IsOptional()
+  @Matches(/^[A-Z]{3}$/)
+  currencyCode?: string;
+
+  @ApiPropertyOptional({ example: 'Asia/Colombo' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  timezone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  subscriptionPlanId?: string;
+
+  @ApiPropertyOptional({ enum: SubscriptionStatus })
+  @IsOptional()
+  @IsEnum(SubscriptionStatus)
+  subscriptionStatus?: SubscriptionStatus;
+
+  @ApiPropertyOptional({ example: '2027-01-18T00:00:00.000Z' })
+  @IsOptional()
+  @IsDateString()
+  currentPeriodEndsAt?: string;
 }
 
 export class CreateSubscriptionPlanDto {
