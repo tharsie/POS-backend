@@ -129,7 +129,8 @@ export class KotService {
       }
     });
 
-    const numCode = order.orderNumber.replace(/[^0-9]/g, '') || String(Date.now());
+    const rawDigits = order.orderNumber.replace(/[^0-9]/g, '') || String(Date.now());
+    const numCode = rawDigits.length > 6 ? rawDigits.slice(-4) : rawDigits.padStart(4, '0');
     const ticketNumber = isUpdate ? `KOT-${numCode}-V${version}` : `KOT-${numCode}`;
 
     return this.prisma.kitchenOrderTicket.create({

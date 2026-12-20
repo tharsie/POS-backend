@@ -38,9 +38,13 @@ export class BusinessesService {
     });
     if (!previous)
       throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Business not found' });
+    const updateData = {
+      ...dto,
+      ...(dto.logoUrl !== undefined && { logoUrl: dto.logoUrl.trim() || null }),
+    };
     const business = await this.prisma.business.update({
       where: { id: context.businessId },
-      data: dto,
+      data: updateData,
     });
     await this.auditLogs.create({
       businessId: context.businessId,
@@ -48,8 +52,14 @@ export class BusinessesService {
       action: 'business.updated',
       entityType: 'Business',
       entityId: business.id,
-      previousValues: previous,
-      newValues: dto,
+      previousValues: {
+        ...previous,
+        logoUrl: previous.logoUrl ? '[LOGO]' : null,
+      },
+      newValues: {
+        ...dto,
+        ...(dto.logoUrl !== undefined && { logoUrl: dto.logoUrl.trim() ? '[LOGO_UPDATED]' : null }),
+      },
     });
     return business;
   }

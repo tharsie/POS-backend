@@ -137,6 +137,7 @@ model Business {
   name               String
   legalName          String?                @map("legal_name")
   registrationNumber String?                @map("registration_number")
+  logoUrl            String?                @map("logo_url")
   businessType       BusinessType           @map("business_type")
   countryCode        String                 @map("country_code") @db.VarChar(2)
   currencyCode       String                 @map("currency_code") @db.VarChar(3)

@@ -19,4 +19,10 @@ export class UpdateBusinessDto {
   @IsString()
   @MaxLength(80)
   registrationNumber?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1500000)
+  logoUrl?: string;
 }

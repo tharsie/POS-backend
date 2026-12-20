@@ -105,7 +105,6 @@ export class OrdersService {
     const subtotal = items.reduce((sum, item) => sum.add(item.totalAmount), new Prisma.Decimal(0));
     const serviceFee = dto.serviceFee ? decimal(dto.serviceFee, 'serviceFee') : new Prisma.Decimal(0);
     const grandTotal = subtotal.add(serviceFee);
-    const orderNumber = `ORD-${Date.now()}`;
 
     const activeShift = await this.prisma.cashRegisterShift.findFirst({
       where: {
@@ -117,6 +116,17 @@ export class OrdersService {
     });
 
     return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${context.businessId}))`;
+      const latestShortOrder = await tx.$queryRaw<Array<{ order_number: string }>>`
+        SELECT order_number FROM orders
+        WHERE business_id = ${context.businessId}::uuid
+          AND order_number ~ '^[0-9]{4,8}$'
+        ORDER BY CAST(order_number AS INTEGER) DESC
+        LIMIT 1
+      `;
+      const nextSeq = latestShortOrder[0] ? parseInt(latestShortOrder[0].order_number, 10) + 1 : 1;
+      const orderNumber = String(nextSeq).padStart(4, '0');
+
       const order = await tx.order.create({
         data: {
           businessId: context.businessId,
