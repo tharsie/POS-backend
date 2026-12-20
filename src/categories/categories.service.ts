@@ -75,4 +75,35 @@ export class CategoriesService {
     });
     return updated;
   }
+
+  async remove(user: AccessTokenPayload, id: string) {
+    const context = this.tenant.requireBusiness(user);
+    const category = await this.prisma.category.findFirst({
+      where: { id, businessId: context.businessId },
+    });
+    if (!category) {
+      throw new NotFoundException({ code: 'CATEGORY_NOT_FOUND', message: 'Category not found' });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.product.updateMany({
+        where: { businessId: context.businessId, categoryId: id },
+        data: { categoryId: null },
+      });
+      await tx.category.delete({ where: { id } });
+      await this.auditLogs.create(
+        {
+          businessId: context.businessId,
+          userId: context.userId,
+          action: 'category.deleted',
+          entityType: 'Category',
+          entityId: id,
+          previousValues: { name: category.name },
+        },
+        tx,
+      );
+    });
+
+    return { deleted: true, id };
+  }
 }

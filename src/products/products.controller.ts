@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ProductsService } from './products.service';
 import { CreateProductDto, UpdateProductDto } from './dto/product.dto';
@@ -36,5 +36,11 @@ export class ProductsController {
     @Body() dto: UpdateProductDto,
   ) {
     return this.products.update(user, params.id, dto);
+  }
+
+  @Delete(':id')
+  @RequirePermissions('product.delete')
+  remove(@CurrentUser() user: AccessTokenPayload, @Param() params: IdParamDto) {
+    return this.products.remove(user, params.id);
   }
 }

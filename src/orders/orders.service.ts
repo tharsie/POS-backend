@@ -331,4 +331,54 @@ export class OrdersService {
       return updated;
     });
   }
+
+  async remove(user: AccessTokenPayload, id: string) {
+    const context = this.tenant.requireBusiness(user);
+    const where: Prisma.OrderWhereInput = { id, businessId: context.businessId };
+    if (context.branchId) {
+      where.branchId = context.branchId;
+    }
+    const order = await this.prisma.order.findFirst({ where });
+    if (!order) {
+      throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found' });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.kitchenOrderTicket.deleteMany({
+        where: { orderId: id, businessId: context.businessId },
+      });
+      await tx.payment.deleteMany({
+        where: { orderId: id, businessId: context.businessId },
+      });
+      await tx.orderItem.deleteMany({
+        where: { orderId: id },
+      });
+      await tx.stockMovement.deleteMany({
+        where: {
+          businessId: context.businessId,
+          branchId: order.branchId,
+          reference: order.orderNumber,
+        },
+      });
+      await tx.order.delete({ where: { id } });
+      await this.auditLogs.create(
+        {
+          businessId: context.businessId,
+          branchId: order.branchId,
+          userId: context.userId,
+          action: 'order.deleted',
+          entityType: 'Order',
+          entityId: id,
+          previousValues: {
+            orderNumber: order.orderNumber,
+            status: order.status,
+            grandTotal: order.grandTotal.toString(),
+          },
+        },
+        tx,
+      );
+    });
+
+    return { deleted: true, id };
+  }
 }

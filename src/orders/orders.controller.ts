@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/order.dto';
@@ -49,5 +49,11 @@ export class OrdersController {
   @RequirePermissions('order.cancel')
   cancel(@CurrentUser() user: AccessTokenPayload, @Param() params: IdParamDto) {
     return this.orders.cancel(user, params.id);
+  }
+
+  @Delete(':id')
+  @RequirePermissions('order.cancel')
+  remove(@CurrentUser() user: AccessTokenPayload, @Param() params: IdParamDto) {
+    return this.orders.remove(user, params.id);
   }
 }

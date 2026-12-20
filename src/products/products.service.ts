@@ -92,6 +92,49 @@ export class ProductsService {
     return updated;
   }
 
+  async remove(user: AccessTokenPayload, id: string) {
+    const context = this.tenant.requireBusiness(user);
+    const product = await this.prisma.product.findFirst({
+      where: { id, businessId: context.businessId },
+    });
+    if (!product) {
+      throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found' });
+    }
+
+    const [orderItemsCount, movementsCount] = await Promise.all([
+      this.prisma.orderItem.count({ where: { productId: id } }),
+      this.prisma.stockMovement.count({ where: { productId: id } }),
+    ]);
+
+    if (orderItemsCount > 0 || movementsCount > 0) {
+      await this.prisma.product.update({
+        where: { id },
+        data: { status: 'INACTIVE' },
+      });
+      await this.auditLogs.create({
+        businessId: context.businessId,
+        userId: context.userId,
+        action: 'product.archived',
+        entityType: 'Product',
+        entityId: id,
+        previousValues: { name: product.name, sku: product.sku, status: product.status },
+        newValues: { status: 'INACTIVE' },
+      });
+      return { deleted: true, mode: 'archived', id };
+    }
+
+    await this.prisma.product.delete({ where: { id } });
+    await this.auditLogs.create({
+      businessId: context.businessId,
+      userId: context.userId,
+      action: 'product.deleted',
+      entityType: 'Product',
+      entityId: id,
+      previousValues: { name: product.name, sku: product.sku },
+    });
+    return { deleted: true, mode: 'deleted', id };
+  }
+
   private async assertCategory(businessId: string, categoryId?: string) {
     if (!categoryId) return;
     const category = await this.prisma.category.findFirst({

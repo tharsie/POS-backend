@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto, UpdateCategoryDto } from './dto/category.dto';
@@ -36,5 +36,11 @@ export class CategoriesController {
     @Body() dto: UpdateCategoryDto,
   ) {
     return this.categories.update(user, params.id, dto);
+  }
+
+  @Delete(':id')
+  @RequirePermissions('product.delete')
+  remove(@CurrentUser() user: AccessTokenPayload, @Param() params: IdParamDto) {
+    return this.categories.remove(user, params.id);
   }
 }
