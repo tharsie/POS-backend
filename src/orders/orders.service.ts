@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../common/tenant/tenant-context.service';
@@ -334,6 +334,12 @@ export class OrdersService {
 
   async remove(user: AccessTokenPayload, id: string) {
     const context = this.tenant.requireBusiness(user);
+    if (user.businessRole !== 'OWNER' && user.businessRole !== 'MANAGER') {
+      throw new ForbiddenException({
+        code: 'ORDER_DELETE_FORBIDDEN',
+        message: 'Only Owners and Managers are allowed to delete sales or orders',
+      });
+    }
     const where: Prisma.OrderWhereInput = { id, businessId: context.businessId };
     if (context.branchId) {
       where.branchId = context.branchId;
