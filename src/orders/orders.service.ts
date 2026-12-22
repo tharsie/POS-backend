@@ -25,7 +25,6 @@ export class OrdersService {
       where,
       include: { customer: true, items: true, payments: true, kitchenTickets: { include: { items: true } } },
       orderBy: { createdAt: 'desc' },
-      take: 100,
     });
     return orders.map((o) => ({
       ...o,

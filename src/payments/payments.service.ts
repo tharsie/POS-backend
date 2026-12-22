@@ -21,7 +21,6 @@ export class PaymentsService {
       where: { businessId: context.businessId, branchId: context.branchId },
       include: { order: true },
       orderBy: { createdAt: 'desc' },
-      take: 100,
     });
   }
 
